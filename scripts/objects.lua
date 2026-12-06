@@ -44,6 +44,8 @@ local THUNDER = 'Thunder'
 local LIGHT = 'Light'
 local DARK = 'Dark'
 
+local RANDOM = 'Random'
+
 local colours = {
   STONE,
   WATER,
@@ -54,47 +56,38 @@ local colours = {
   LIGHT,
 }
 
-local settings_structure = {
-  auto_centre = nil,
-  display_in_chat = nil,
-  duration = nil,
-  show_ability_name = nil,
+--  Flat on purpose: config.load stores these under <global> in settings.xml
+local defaults = {
+  auto_centre = true,
+  display_in_chat = true,
+  duration = 8,
+  show_ability_name = false,
   background = {
-    opacity = nil,
-    padding = nil,
+    opacity = 75,
   },
   font = {
-    size = nil,
-    use_colours = nil,
+    size = 50,
+    colour_mode = 'static',  -- static | random | white
   },
+  padding = 25,
   pos = {
-    x = nil,
-    y = nil,
+    x = 700,
+    y = 100,
   },
   update_gearswap = false,
 }
 
-local defaults = {
-  global = settings_structure,
-}
-
+--  Fixed look only. Size, opacity, padding and position come from settings via get_ui_config
 local ui_config = {
-  bg = {
-    alpha = 75,  -- Settings.xml
-  },
+  bg = {},
   flags = {},
-  padding = 25,  -- Settings.xml
-  pos = {
-    x = 800, -- Settings.xml
-    y = 100  -- Settings.xml
-  },
+  pos = {},
   text = {
     font = 'Consolas',    --  Mono-spaced font looks much nicer
-    Fonts = {
+    fonts = {  -- fallbacks; must be lowercase, texts.lua reads text.fonts
       'Consolas',
       'Lucida Console',
     },
-    size = 50,  -- Settings.xml
     stroke = {
       width = 2,
       alpha = 255
@@ -121,10 +114,22 @@ local ability_weaknesses_aita = {
   ['Eroding Flesh']   = {['element'] = AERO,    ['skillchain'] = LIGHT},
 }
 
+--  Testing (uncomment along with 'Apex Eruca' in double_weakness_map)
+-- local ability_testing = {
+--   ['Sticky Thread'] = {['element'] = AERO,    ['skillchain'] = LIGHT},
+--   ['Incinerate'] = {['element'] = FIRE,      ['skillchain'] = LIGHT},
+--   ['Cocoon'] = {['element'] = STONE,     ['skillchain'] = DARK},
+-- }
+
 --  Leshonn & Gartell
 local ability_weaknesses_gartell = {
   ['Undulating Shockwave'] = AERO,    -- Changes to Wind hands after this move
   ['Shrieking Gale']       = THUNDER, -- Changes to Thunder hands after this move
+
+  -- ['Cocoon'] = AERO,
+  -- ['Incinerate'] = FIRE,
+  -- ['Sticky Thread'] = STONE,
+
 }
 
 --  Standard Outputs for "enemy_name: abiity_name"
@@ -133,25 +138,34 @@ local ability_notification_standard = {
   ['Esurient Botulus'] = {['Slimy Proposal'] = AERO,},
 
   --  Example and testing fodder: Mr. Apex Eft
-  ['Apex Eft'] = {
-    ['Geist Wall']    = AERO,
-    ['Nimble Snap']   = THUNDER,
-    ['Numbing Noise'] = AERO,
-    ['Toxic Spit']    = THUNDER,
-    ['Cyclotail']     = AERO,},
+  -- ['Apex Eft'] = {
+  --   ['Geist Wall']    = AERO,
+  --   ['Nimble Snap']   = THUNDER,
+  --   ['Numbing Noise'] = AERO,
+  --   ['Toxic Spit']    = THUNDER,
+  --   ['Cyclotail']     = AERO,},
+
+  -- ['Apex Eruca'] = {
+  --   ['Cocoon'] = RANDOM,
+  --   ['Incinerate'] = RANDOM,
+  --   ['Sticky Thread'] = RANDOM,
+  -- },
 }
 
 --  double_weakness_map
 local double_weakness_map = {
--- local aita_aminon_map = {
   ['Degei']    = ability_weaknesses_aita,
   ['Aita']     = ability_weaknesses_aita,
   ['Aminon']   = ability_weaknesses_aminon,
+
+  -- ['Apex Eruca'] = ability_testing,
 }
 
 local gartell_map = {
   ['Leshonn']  = ability_weaknesses_gartell,
   ['Gartell']  = ability_weaknesses_gartell,
+
+  -- ['Apex Eruca'] = ability_weaknesses_gartell,
 }
 
 local element_colour_map = {
@@ -165,68 +179,23 @@ local element_colour_map = {
   [DARK]     = '(255,255,255)',   --  White
 }
 
-local job_strings = S{
-  'war', 'mnk', 'whm', 'blm', 'rdm', 'thf', 'pld', 'drk', 'bst', 'brd', 'rng',
-  'sam', 'nin', 'drg', 'smn', 'blu', 'cor', 'pup', 'dnc', 'sch', 'geo', 'run'
-}
-
-
 aa.objects.get_element_colour_map = function()
   return element_colour_map
 end
 
 
-aa.objects.get_settings_defaults = function(player_job)
-  defaults[player_job] = {
-    auto_centre = nil,
-    pos = {
-      x = nil,
-      y = nil,
-    },
-  }
+aa.objects.get_settings_defaults = function()
   return defaults
 end
 
 
-aa.objects.get_ui_config = function(settings, player_job)
-  --  Padding override
-  if settings.padding ~= nil then
-    ui_config.padding = settings.padding
-  end
-
-    --  Background opacity override
-  if settings.background then
-    if settings.background.opacity ~= nil then
-      ui_config.bg.alpha = settings.background.opacity
-    end
-
-  end
-
-  --  X & Y Position overrides
-  if settings[player_job].pos then
-    if settings[player_job].pos.x then
-      ui_config.pos.x = settings[player_job].pos.x
-    end
-
-    if settings[player_job].pos.y then
-      ui_config.pos.y = settings[player_job].pos.y
-    end
-  elseif settings.pos then
-    if settings.pos.x then
-      ui_config.pos.x = settings.pos.x
-    end
-
-    if settings.pos.y then
-      ui_config.pos.y = settings.pos.y
-    end
-  end
-
-  --  Size override
-  if settings.font then
-    if settings.font.size then
-      ui_config.text.size = settings.font.size
-    end
-  end
+--  Copies the user's look settings into ui_config. No nil checks: defaults guarantee every value
+aa.objects.get_ui_config = function(settings)
+  ui_config.padding   = settings.padding
+  ui_config.bg.alpha  = settings.background.opacity
+  ui_config.pos.x     = settings.pos.x
+  ui_config.pos.y     = settings.pos.y
+  ui_config.text.size = settings.font.size
 
   return ui_config
 end
@@ -247,19 +216,17 @@ aa.objects.get_gartell_map = function()
 end
 
 
-aa.objects.get_colours = function()
-  return colours
+--  Optional exclude: a colour that must not be picked (e.g. the previous one)
+aa.objects.get_random_colour = function(exclude)
+  local colour
+  repeat
+    colour = colours[math.random(1, #colours)]
+  until colour ~= exclude
+
+  return colour
 end
 
 
-aa.objects.get_random_colour = function()
-  local num_of_colours = #colours
-  local random_index = math.random(1, num_of_colours)
-
-  return colours[random_index]
-end
-
-
-aa.objects.accepted_job_str = function(player_job)
-  return job_strings:contains(player_job:lower())
+aa.objects.get_random_str_value = function()
+  return RANDOM
 end
