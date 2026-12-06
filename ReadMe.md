@@ -14,20 +14,24 @@
 
 ## About
 
-Check out [releases](https://github.com/Varout/AitaAxed/releases) for the latest version.
+Check out [releases](https://github.com/Varout/AitaAxed/releases) for the latest version. What changed in 0.6 is in the [change log](docs/change-log/0.6_changes.md).
 
 AitaAxed came about as a more visual solution that doesn't rely on the chat log and React, when fighting specific bosses in Sortie. Someone suggested using React to print out to the log, however I'm either always looking at my party's HP numbers (while on WHM) or at my skillchains add-on (while on DRG).
 
 The idea to put something up in big text so it's front and centre, along with colour-coded text came up, so I gave it a go based on what I've done for my GearSwap luas on different jobs. This was the result.
 
 
-### Degei & Aita
+### Degei & Aita, Aminon
 
 Shows the current direct elemental weakness and the associated skillchain that should be used.  Optionally, you can choose to display the name of the ability used.
 
 ### Leshonn & Gartell
 
 When using an ability which causes hands to switch from Thunder to Wind or vice versa, the dialogue box appears on screen.
+
+### Esurient Botulus
+
+Shows the name of the ability when it uses Slimy Proposal.
 
 [Top of Page](#aitaaxed)
 
@@ -45,16 +49,17 @@ To load AitaAxed, you can add it to your `scripts/init.txt` after everything els
 
 | Setting       | Type     | Default | Description                                                                                                                                 |
 | -------------|------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto_centre`  | `Boolean`     | `true`  | Automatically finds the middle of your game window to display the text box. If true, ignores the value set for `x_pos`.                      |
-| `duration`     | `Integer`     | `10`    | The duration that the dialogue box stays on screen in seconds after the last ability.                                 |
-| `padding`  | `Integer`         | `25`    | The space around the text box that has a background. The value applies to top, botton, left, and right.                                      |
+| `auto_centre`  | `Boolean`     | `true`  | Automatically finds the middle of your game window to display the text box. If true, ignores the value set for pos: `x`.                      |
+| `display_in_chat` | `Boolean` | `true` | Also posts the ability and weakness to party chat (`/p`). If you multibox, turn this on for one character only. |
+| `duration`     | `Integer`     | `8`     | The duration that the dialogue box stays on screen in seconds after the last ability. `0` keeps it up until the next ability or `aa clear`. |
+| `padding`  | `Integer`         | `25`    | The space around the text box that has a background. The value applies to top, bottom, left, and right.                                      |
 | `show_ability_name` | `Boolean` | `false` | For Degei & Aita, toggles whether or not the name of the ability used is also shown on screen.                                               |
 | background: `opacity`  | `Integer`      | `75`    | The background opacity of the text box. A value of 75 seems to be the same as the default value for EquipViewer. Higher is less transparent |
 | font: `size` | `Integer` | `50` | The font size. |
-| font: `use_colours` | `Boolean` | `true` | When `true`, the elemental nukes are coloured with the corresponding colour. Stone: yellow, Water: blue, etc. When `false`, all text is white. |
+| font: `colour_mode` | `String` | `static` | `static`: elements use their own colour (Stone: yellow, Water: blue, etc.). `random`: same as static for the NMs, but stand-alone abilities (e.g. Slimy Proposal) get a random colour each time, never the same as the previous one. `white`: all text is white. |
 | pos: `x`        | `Integer`     | `700`   | The x-position of the top left corner of the text box from the left-hand-side of the window. Ignored if `auto_centre` is set to `true`.      |
 | pos: `y`       | `Integer`      | `100`   | The y-position of the top left corner of the text box from the top of the window.                                                            |
-| `update_gearswap` | `Boolean` | `false` | Sends the current enemy's weakness to GearSwap. The weakness value is send to the state: SortieWeakness |
+| `update_gearswap` | `Boolean` | `false` | Sends the current enemy's weakness to GearSwap. The weakness value is sent to the state: SortieWeakness |
 
 [Top of Page](#aitaaxed)
 
@@ -63,22 +68,24 @@ To load AitaAxed, you can add it to your `scripts/init.txt` after everything els
 - `AitaAxed`
 - `aa` - alias, because typing in 'AitaAxed' is tricky at the best of times
 
+Commands marked **(0.6)** are new in version 0.6. Commands that change a setting save it to `settings.xml` straight away, so it stays after a reload. On/off commands also accept `true`/`false`.
+
 | Option      | Alias |          Description                                                                                                              |
 | -------------|------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `help`   | `h` | Shows all available help commands if used by itself with no arguments (`aa h`) or shows help on a specific command if used with an argument.<br />Example: `aa help clear` or `aa h c` will show information on the `aa clear` command |
+| `help`   | `h` | With no arguments (`aa h`), prints all commands as a table in the console, sorted by name. With an argument, shows help for that command.<br />Example: `aa help clear` or `aa h c` will show information on the `aa clear` command |
 | `clear`  | `c` | Force clear the screen if the text panel gets stuck on the screen.<br />Example: `aa clear` |
-| `test`   | n/a | Shows a dialogue box on the screen with the text "Hellow World" with the settings from your `settings.xml` file. If you have colourful text turned on, then "World" will appear in a random colour. Note: This seems to complain if you keep on spamming the command and it stops responding. |
+| `test`   | n/a | Shows a dialogue box on the screen with the text "Hello World" with the settings from your `settings.xml` file. Unless `colour_mode` is `white`, "World" will appear in a random colour. |
 | `reload` | `r` | Reloads the add-on as if you typed `lua r AitaAxed`.<br />Example: `aa r` |
-| `unload` | `u` | Unloads the add-on as if you types `lua u AitaAxed`.<br />Example: `aa u` |
-| `auto_centre` (soon) | `ac` | Allows setting the value for `auto_centre`.<br />Example: `aa auto_centre false` |
-| `duration` (soon) | `d` | Sets the duration value.<br />Example: `aa duration 5` |
+| `unload` | `u` | Unloads the add-on as if you typed `lua u AitaAxed`.<br />Example: `aa u` |
+| `pos x` / `pos y` **(0.6)** | n/a | Sets the x or y position of the box and shows a preview. x is ignored while `auto_centre` is on.<br/>Example: `aa pos x 800`, `aa pos y 50` |
+| `auto_centre` **(0.6)** | `ac` | Turns `auto_centre` on or off. With no value it toggles.<br />Example: `aa ac off` |
+| `party` **(0.6)** | `p` | Turns party chat output (`display_in_chat`) on or off. With no value it toggles.<br />Example: `aa party off` |
+| `duration` **(0.6)** | `d` | Sets how many seconds the box stays up. `0` keeps it up until the next ability.<br />Example: `aa duration 5` |
+| `colour` **(0.6)** | `col` | Sets `colour_mode` to `static`, `random` or `white`. With no value it shows the current mode.<br />Example: `aa col random` |
 | `show_name` (soon) | `sn` | Sets the value for `show_ability_name`<br />Example: `aa sn true` |
 | `padding` (soon) | n/a | Sets the value for the padding around the text in the dialogue box.<br />Example: `aa padding 30` |
 | `opacity` (soon) | n/a | Sets the value for the background opacity of the dialogue box. Higher is less transparent.<br />Example: `aa opacity 80` |
 | `size` (soon) | n/a | Sets the font size.<br />Example: `aa s 42` |
-| `colourful` (soon) | `c` | Sets the value for `use_colours`.<br>`aa colourful false` |
-| `pos x` (soon) | n/a | Sets the x-position value.<br/>Example: `aa pos x 800` |
-| `pos y` (soon) | n/a | Sets the y-position value.<br/>Example: `aa pos y 50` |
 
 [Top of Page](#aitaaxed)
 
