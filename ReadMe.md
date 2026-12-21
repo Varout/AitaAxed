@@ -14,7 +14,7 @@
 
 ## About
 
-Check out [releases](https://github.com/Varout/AitaAxed/releases) for the latest version. What changed in 0.6 is in the [change log](docs/change-log/0.6_changes.md).
+Check out [releases](https://github.com/Varout/AitaAxed/releases) for the latest version.
 
 AitaAxed came about as a more visual solution that doesn't rely on the chat log and React, when fighting specific bosses in Sortie. Someone suggested using React to print out to the log, however I'm either always looking at my party's HP numbers (while on WHM) or at my skillchains add-on (while on DRG).
 
