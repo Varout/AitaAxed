@@ -4,14 +4,17 @@ aa.help = aa.help or {}
 -- '' = {alias = '', settings_update = false, about = ''},
 local help_commands = {
   ['help']   = {command = 'help',   alias = 'h', settings_update = false, about = 'Show all available commands'},
-  ['clear']  = {command = 'clear',  alias = 'c', settings_update = false, about = 'Clears the banner on the screnn in case it gets stuck'},
+  ['clear']  = {command = 'clear',  alias = 'c', settings_update = false, about = 'Clears the banner on the screen in case it gets stuck'},
   ['reload'] = {command = 'reload', alias = 'r', settings_update = false, about = 'Reloads the AitaAxed add-on. Same as lua r AitaAxed'},
   ['unload'] = {command = 'unload', alias = 'u', settings_update = false, about = 'Unloads the AitaAxed add-on. Same as lua u AitaAxed'},
-  ['test']   = {command = 'test',   alias = nil, settings_update = false, about = 'Shows a test text on screen so you can positoin it easier'},
-  -- ['save']   = {command = 'save',   alias = nil, settings_update = true,  about = 'Saves the settings you have set up for a specific <job>, where <job> is the 3 letter abbreviation of the job. e.g. "aa save whm"'},
+  ['test']   = {command = 'test',   alias = nil, settings_update = false, about = 'Shows a test text on screen so you can position it easier'},
+  ['pos']         = {command = 'pos',         alias = nil,   settings_update = true, about = 'Sets the box position. e.g. "aa pos x 800" or "aa pos y 50". x is ignored while auto_centre is on'},
+  ['auto_centre'] = {command = 'auto_centre', alias = 'ac',  settings_update = true, about = 'Centres the box horizontally. "aa ac on", "aa ac off", or "aa ac" to toggle'},
+  ['party']       = {command = 'party',       alias = 'p',   settings_update = true, about = 'Posts abilities to party chat. "aa party on", "aa party off", or "aa party" to toggle'},
+  ['duration']    = {command = 'duration',    alias = 'd',   settings_update = true, about = 'Seconds the box stays on screen, 0 = until the next ability. e.g. "aa duration 8"'},
+  ['colour']      = {command = 'colour',      alias = 'col', settings_update = true, about = 'Text colour mode: static (fixed colours), random (stand-alone abilities get a new colour each time), white. e.g. "aa col random"'},
 }
 
-local commands_with_update = {}
 local help_commands_by_alias = {}
 for key, data in pairs(help_commands) do
   if data.alias then
@@ -33,13 +36,30 @@ aa.help.get_help_for = function(command)
 end
 
 
---  Show all available commands with the help text and alias
+--  Show all available commands as a table, sorted by command (the console is mono-spaced)
 aa.help.show_available_commands = function()
-  local help_text = '\n\n'
-  for key, data in pairs(help_commands) do
-    help_text = help_text .. aa.help.form_help_text(data) .. '\n\n'
+  local keys = {}
+  for key in pairs(help_commands) do keys[#keys + 1] = key end
+  table.sort(keys)
+
+  local cmd_w, alias_w = #'Command', #'Alias'
+  for _, key in ipairs(keys) do
+    cmd_w   = math.max(cmd_w, #key)
+    alias_w = math.max(alias_w, #(help_commands[key].alias or '-'))
   end
-  return help_text
+
+  local row = '%-' .. cmd_w .. 's  %-' .. alias_w .. 's  %s'
+  local lines = {
+    '',
+    row:format('Command', 'Alias', 'Description'),
+    row:format(('-'):rep(cmd_w), ('-'):rep(alias_w), ('-'):rep(#'Description')),
+  }
+  for _, key in ipairs(keys) do
+    local data = help_commands[key]
+    lines[#lines + 1] = row:format(data.command, data.alias or '-', data.about)
+  end
+
+  return table.concat(lines, '\n')
 end
 
 

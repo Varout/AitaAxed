@@ -35,27 +35,20 @@ Information on Development for Windower can be found here: https://github.com/Wi
 _addon.name     = 'AitaAxed'
 _addon.author   = 'Varout'
 _addon.thanks   = 'Carbonite, The Shed, Artimus'
-_addon.version  = '0.5'
+_addon.version  = '0.6'
 _addon.commands = {'AitaAxed', 'aa'}
 
--- Version: 0.6 (Planned): Ability to update settings from in-game
+-- Version: 0.6:
+--  Ability to update settings from in-game: pos, auto_centre, party, duration, colour
+--  colour_mode replaces use_colours: static, random (stand-alone abilities never repeat the last colour), white
+--  Ability to toggle showing ability information in Party chat (aa party)
+--  Misc optimisations & clean-up
 
--- Version: 0.5
---  Ability to send Elemental Weakness to GearSwap (state.SortieWeakness)
---  Ability to add custom text boxes for abilities (See: ability_notification_standard in objects.lua)
---  When using a custom position (not centred), the text will cling to the side of the screen
---  Job specific settings can be set up and read from the settings.xml file
---  General clean up
-
-require('actions')
 require('chat')
-require('logger')
-require('pack')
 require('sets')
 require('strings')
 require('tables')
 local config = require('config')
-local files = require('files')
 local res = require('resources')
 local texts = require('texts')
 
@@ -63,19 +56,33 @@ local texts = require('texts')
 require('scripts/core')  -- Developed by: https://github.com/Kaiconure/
 require('scripts/help')
 require('scripts/objects')
+require('scripts/migrator')
 
 local ui_info_box
 local ui_info_shown = false
 local ui_display_start = nil
+local last_random_colour = nil  -- colour_mode 'random': never repeat the previous colour
 
-local player_job = windower.ffxi.get_player().main_job
+math.randomseed(os.time())  -- otherwise "random" colours repeat the same sequence every load
 
-local settings = config.load(aa.objects.get_settings_defaults(player_job))
-local ui_config = aa.objects.get_ui_config(settings, player_job)
+aa.migrator.migrate_settings()  -- before config.load: upgrades a 0.4/0.5 settings.xml once
+local settings = config.load(aa.objects.get_settings_defaults())
+local ui_config = aa.objects.get_ui_config(settings)
 local base_x_pos = tonumber(ui_config.pos.x)
+ui_info_box = texts.new(ui_config)  -- created once and reused; a new one per banner leaked text objects
 
-local element_names = aa.objects.get_colours()
+--  config reloads settings on load/login/logout (character section merges in at login).
+--  Re-apply to the existing box; never texts.new here, it would leak a text object each time.
+config.register(settings, function(s)
+  ui_config = aa.objects.get_ui_config(s)
+  base_x_pos = tonumber(ui_config.pos.x)
+  ui_info_box:size(ui_config.text.size)
+  ui_info_box:bg_alpha(ui_config.bg.alpha)
+  ui_info_box:pad(ui_config.padding)
+end)
+
 local element_colour_map = aa.objects.get_element_colour_map()
+local RANDOM = aa.objects.get_random_str_value()
 
 local standard_ability_map = aa.objects.get_standard_ability_map()
 local double_weakness_map = aa.objects.get_double_weakness_map()
@@ -86,12 +93,12 @@ local gartell_map = aa.objects.get_gartell_map()
   Applying the text colour to a given string
 ]]
 function apply_text_colour(text_to_display, colour_to_use)
-  if settings.font.use_colours then
-    local rbg_colour_code = element_colour_map[colour_to_use]
-    return '\\cs' .. rbg_colour_code .. text_to_display .. '\\cr'
-  else
+  if settings.font.colour_mode == 'white' then
     return text_to_display
   end
+
+  local rbg_colour_code = element_colour_map[colour_to_use]
+  return '\\cs' .. rbg_colour_code .. text_to_display .. '\\cr'
 end
 
 
@@ -130,35 +137,40 @@ end
 ]]
 function format_text_standard(actor_name, ability_name)
   local element_str = standard_ability_map[actor_name][ability_name]
-  local display_text = apply_text_colour(ability_name, element_str)
+  if element_str == RANDOM or settings.font.colour_mode == 'random' then
+    element_str = aa.objects.get_random_colour(last_random_colour)
+    last_random_colour = element_str
+  end
 
-  return display_text
+  return apply_text_colour(ability_name, element_str)
 end
 
 
 --[[
-  Set up text with colours and displays it on screen.
-  If specific job settings exist in the settings.xml, they will
-  be used in place of the generalised settings
+  If the UI is up, hide it
 ]]
-function display_ui(text_to_display)
+function aa_ui_hide()
+  ui_info_box:hide()
+  ui_info_shown = false
+end
+
+--[[
+  Set up text with colours and displays it on screen.
+]]
+function aa_ui_display(text_to_display)
+  aa_ui_hide()
+
   local x_pos = base_x_pos
   local y_pos = ui_config.pos.y
   local padding = ui_config.padding * 2
 
   local windower_settings = windower.get_windower_settings()
 
-  local use_auto_center = settings.auto_centre
-  if settings[player_job] and settings[player_job].auto_centre ~= nil then
-    use_auto_center = settings[player_job].auto_centre
-  end
-
-  ui_info_box = texts.new(ui_config)
   ui_info_box:text(text_to_display)
 
   local display_text_length = ux.core.MeasureTextElement(ui_info_box).w + padding
 
-  if use_auto_center then
+  if settings.auto_centre then
     x_pos = (windower_settings.ui_x_res - display_text_length) / 2.0
 
   else
@@ -178,19 +190,30 @@ end
 
 
 --[[
+  Outputs information about the ability to Party chat
+]]
+function output_to_party_chat(ability_en, weakness_description)
+  local buffer = string.rep(' ', 25)
+
+  local party_msg = nil
+  if (weakness_description == nil) then
+    party_msg = '/p >>>' .. buffer .. ability_en .. buffer .. '<<<'
+  else
+    party_msg = '/p >>>'.. buffer .. ability_en .. ':  ' .. weakness_description .. buffer .. '<<<'
+  end
+
+  windower.chat.input(party_msg)
+end
+
+
+--[[
   Shows an example text box with your settings showing:
   "Hello World" with world being in a random colour
 ]]
 function show_test_text()
   local colour = aa.objects.get_random_colour()
-
-  if ui_info_box then
-    ui_info_box:hide()
-    ui_info_shown = false
-  end
-
   local test_text = 'Hello ' .. apply_text_colour('World', colour)
-  display_ui(test_text)
+  aa_ui_display(test_text)
 end
 
 
@@ -200,10 +223,83 @@ end
 ]]
 function send_element_weakness_to_gearswap(element_weakness)
   --  If update_gearswap is set and true, import GearSwap and send the command
-  if element_weakness ~= nil and element_weakness ~= '' and settings.update_gearswap then
+  if settings.update_gearswap and element_weakness ~= nil and element_weakness ~= '' then
     windower.send_command(
       'gs c set SortieWeakness ' .. element_weakness
     )
+  end
+end
+
+
+--[[
+  Reads on/off/true/false. No argument flips the current value. Anything else returns nil
+]]
+function parse_toggle(arg, current)
+  if arg == nil then return not current end
+  arg = arg:lower()
+  if arg == 'on' or arg == 'true' then return true end
+  if arg == 'off' or arg == 'false' then return false end
+  return nil
+end
+
+
+--[[
+  Updates a setting from an in-game command and saves it to settings.xml
+]]
+function update_setting(command, args)
+  local toggles = {
+    auto_centre = {settings,      'auto_centre'},
+    party       = {settings,      'display_in_chat'},
+  }
+  local colour_modes = S{'static', 'random', 'white'}
+
+  if command == 'pos' then
+    local axis, value = args[1] and args[1]:lower(), tonumber(args[2])
+    if (axis ~= 'x' and axis ~= 'y') or not value then
+      print('Usage: aa pos x <number> | aa pos y <number>')
+      return
+    end
+    settings.pos[axis] = value
+    ui_config.pos[axis] = value
+    if axis == 'x' then
+      base_x_pos = value
+      if settings.auto_centre then print('Note: x is ignored while auto_centre is on ("aa ac off")') end
+    end
+    print('AitaAxed: pos ' .. axis .. ' = ' .. value)
+
+  elseif command == 'duration' then
+    local value = tonumber(args[1])
+    if not value or value < 0 then
+      print('Usage: aa duration <seconds>  (0 = stay until the next ability)')
+      return
+    end
+    settings.duration = value
+    print('AitaAxed: duration = ' .. value)
+
+  elseif command == 'colour' then
+    local value = args[1] and args[1]:lower()
+    if not colour_modes:contains(value) then
+      print('Usage: aa colour static|random|white  (now: ' .. settings.font.colour_mode .. ')')
+      return
+    end
+    settings.font.colour_mode = value
+    print('AitaAxed: colour = ' .. value)
+
+  elseif toggles[command] then
+    local target, key = toggles[command][1], toggles[command][2]
+    local value = parse_toggle(args[1], target[key])
+    if value == nil then
+      print('Usage: aa ' .. command .. ' [on|off]')
+      return
+    end
+    target[key] = value
+    print('AitaAxed: ' .. command .. ' = ' .. (value and 'on' or 'off'))
+  end
+
+  config.save(settings)
+
+  if command == 'pos' or command == 'auto_centre' then
+    show_test_text()  -- preview the new position
   end
 end
 
@@ -213,37 +309,36 @@ end
   It's not supposed to be recursive
 ]]
 function aita_axed(actor_name, ability_en)
-  if (standard_ability_map[actor_name] and standard_ability_map[actor_name][ability_en]) or
-     (double_weakness_map[actor_name]  and double_weakness_map[actor_name][ability_en]) or
-     (gartell_map[actor_name]          and gartell_map[actor_name][ability_en]) then
+  -- Get the text to display and weakness element
+  local text_to_display = ''
+  local display_weaknesses = nil --  For Party Chat
 
-    -- If the UI is up, hide it
-    if ui_info_box then
-      ui_info_box:hide()
-      ui_info_shown = false
-    end
+  if standard_ability_map[actor_name] and standard_ability_map[actor_name][ability_en] then
+    text_to_display = format_text_standard(actor_name, ability_en)
 
-    -- Get the text to display and weakness element
-    local text_to_display = ''
-    local element_weakness = ''
+  elseif double_weakness_map[actor_name] and double_weakness_map[actor_name][ability_en] then
+    text_to_display = format_text_aita(actor_name, ability_en)
+    local weakness_info = double_weakness_map[actor_name][ability_en]
+    display_weaknesses = weakness_info['element'] .. ' / ' .. weakness_info['skillchain']
 
-    if standard_ability_map[actor_name] and standard_ability_map[actor_name][ability_en] then
-      text_to_display = format_text_standard(actor_name, ability_en)
+    send_element_weakness_to_gearswap(weakness_info['element'])
 
-    elseif double_weakness_map[actor_name] then
-      text_to_display = format_text_aita(actor_name, ability_en)
-      element_weakness = double_weakness_map[actor_name][ability_en]['element']
+  elseif gartell_map[actor_name] and gartell_map[actor_name][ability_en] then
+    text_to_display = format_text_gartell(actor_name, ability_en)
+    local element_weakness = gartell_map[actor_name][ability_en]
+    display_weaknesses = element_weakness:upper() .. ' Hands' --  For Party Chat
 
-      send_element_weakness_to_gearswap(element_weakness)
-    elseif gartell_map[actor_name] then
-      text_to_display = format_text_gartell(actor_name, ability_en)
-      element_weakness = gartell_map[actor_name][ability_en]
+    send_element_weakness_to_gearswap(element_weakness)
 
-      send_element_weakness_to_gearswap(element_weakness)
-    end
-
-    display_ui(text_to_display)
+  else
+    return  -- not a tracked mob/ability
   end
+
+  --  Ouputs
+  if (settings.display_in_chat) then
+    output_to_party_chat(ability_en, display_weaknesses)
+  end
+  aa_ui_display(text_to_display)
 end
 
 
@@ -255,16 +350,11 @@ end
 ]]
 windower.register_event('action', function (act)
   -- info here: http://dev.windower.net/doku.php?id=lua:api:events:action
-  local actor = windower.ffxi.get_mob_by_id(act.actor_id)
-  local self = windower.ffxi.get_player()
-  local category = act.category
-  local param = act.param
-  local targets = act.targets
-  local primarytarget = windower.ffxi.get_mob_by_id(targets[1].id)
+  if act.category ~= 7 then return end  -- 7 = TP move readied; skip everything else cheaply
 
-  -- React to incidents where you're the primary target or any action by an NPC
-  if actor and actor.is_npc and actor.name ~= self.name and category == 7 then
-    ability = res.monster_abilities[targets[1].actions[1].param] -- .en
+  local actor = windower.ffxi.get_mob_by_id(act.actor_id)
+  if actor and actor.is_npc then
+    local ability = res.monster_abilities[act.targets[1].actions[1].param]
     if ability and ability.en then
       aita_axed(actor.name, ability.en)
     end
@@ -297,7 +387,7 @@ windower.register_event('addon command', function (...)
   for i, v in pairs(splitup) do splitup[i] = windower.from_shift_jis(windower.convert_auto_trans(v)) end
 
   local cmd = table.remove(splitup,1):lower()
-  local cmd_args = {select(2, ...)}
+  local cmd_args = splitup  -- already converted, command removed
 
   if cmd == 'help' or cmd == 'h' then
     --  HELP
@@ -311,7 +401,7 @@ windower.register_event('addon command', function (...)
     end
   elseif aa.help.contains_update_function(cmd) then
     --  Functions with updates
-    print(cmd)
+    update_setting(aa.help.get_data_for_command_or_alias(cmd).command, cmd_args)
   elseif cmd == 'reload' or cmd == 'r' then
     --  Reload AitaAxed
     windower.send_command('lua r aitaaxed')
@@ -321,9 +411,7 @@ windower.register_event('addon command', function (...)
   elseif cmd == 'clear' or cmd == 'c' then
     --  Clear dialogue box
     print("Clearing dialogue box")
-    if ui_info_box then
-      ui_info_box:hide()
-    end
+    aa_ui_hide()
   elseif cmd == 'test' then
     --  Show test text for positioning
     show_test_text()
@@ -333,3 +421,4 @@ windower.register_event('addon command', function (...)
     print(pos_y)
   end
 end)
+
