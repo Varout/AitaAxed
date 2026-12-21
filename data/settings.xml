@@ -19,8 +19,8 @@
         </pos>
         <update_gearswap>false</update_gearswap>
     </global>
-
-    <Varrout>
+<!--
+    <CharacterName>
         <auto_centre>true</auto_centre>
         <display_in_chat>true</display_in_chat>
         <duration>18</duration>
@@ -38,5 +38,6 @@
             <y>100</y>
         </pos>
         <update_gearswap>false</update_gearswap>
-    </Varrout>
+    </CharacterName>
+-->
 </settings>

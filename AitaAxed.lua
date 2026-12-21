@@ -56,6 +56,7 @@ local texts = require('texts')
 require('scripts/core')  -- Developed by: https://github.com/Kaiconure/
 require('scripts/help')
 require('scripts/objects')
+require('scripts/migrator')
 
 local ui_info_box
 local ui_info_shown = false
@@ -64,6 +65,7 @@ local last_random_colour = nil  -- colour_mode 'random': never repeat the previo
 
 math.randomseed(os.time())  -- otherwise "random" colours repeat the same sequence every load
 
+aa.migrator.migrate_settings()  -- before config.load: upgrades a 0.4/0.5 settings.xml once
 local settings = config.load(aa.objects.get_settings_defaults())
 local ui_config = aa.objects.get_ui_config(settings)
 local base_x_pos = tonumber(ui_config.pos.x)
